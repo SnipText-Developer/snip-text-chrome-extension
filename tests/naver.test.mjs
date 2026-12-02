@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { JSDOM } from "jsdom";
+import { mockSessionStorage } from "./mock-session-storage.mjs";
 import { moduleUrl } from "./module-url.mjs";
 
-const { apiConfig } = await import(moduleUrl("../src/config/api.ts"));
-apiConfig.templatesUrl = "";
+const { service: authService } = await import(moduleUrl("../src/background/auth/service.ts"));
 
 const { getContentVendor } = await import(moduleUrl("../src/background/common/message-sender.ts"));
 const { router: templateRouter } = await import(moduleUrl("../src/background/template/router.ts"));
@@ -31,13 +31,24 @@ const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 test("네이버 관련 프레임은 Chrome이 제공한 origin으로 템플릿 조회 가능", async (t) => {
   const previous = globalThis.chrome;
+  const previousKey = globalThis.__STORAGE_ENCRYPTION_KEY_HEX__;
+  globalThis.__STORAGE_ENCRYPTION_KEY_HEX__ = "11".repeat(32);
   globalThis.chrome = {
-    runtime: { id: "extension", getURL: (path) => "chrome-extension://extension/" + path },
-    storage: { local: { get: async () => ({}) } },
+    runtime: { id: "extension", getURL: (path) => "chrome-extension://extension/" + path, sendMessage: async () => {} },
+    storage: { session: mockSessionStorage(), local: { get: async () => ({}) } },
   };
-  t.after(() => { globalThis.chrome = previous; });
+  t.after(async () => {
+    try {
+      await authService.deleteAll();
+    } finally {
+      globalThis.chrome = previous;
+      globalThis.__STORAGE_ENCRYPTION_KEY_HEX__ = previousKey;
+    }
+  });
   const base = { id: "extension", tab: { id: 3 }, frameId: 7, origin: `https://${vendor.hostname}` };
   const request = { src: "CONTENT", dst: "BACKGROUND", method: "GET", path: "/template/list", data: {} };
+  assert.equal((await templateRouter(request, { ...base, url: "about:blank" })).statusCode, 401);
+  await authService.update({ vendor: vendor.id, token: "test-access-token" });
   for (const url of ["about:blank", "about:blank#editor"]) {
     const sender = { ...base, url };
     assert.equal(getContentVendor(sender), vendor.id);

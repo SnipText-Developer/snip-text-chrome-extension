@@ -21,7 +21,7 @@ const { service } = await import(serviceUrl);
 let stored = {};
 let failWrite = false;
 const sender = { id: "extension-id", url: "chrome-extension://extension-id/src/page/index.html" };
-globalThis.chrome = { runtime: { id: "extension-id", getURL: (path) => "chrome-extension://extension-id/" + path }, storage: { session: mockSessionStorage(), local: {
+globalThis.chrome = { runtime: { id: "extension-id", getURL: (path) => "chrome-extension://extension-id/" + path, sendMessage: async () => {} }, storage: { session: mockSessionStorage(), local: {
   get: async () => structuredClone(stored),
   set: async (data) => {
     if (failWrite) throw new Error("write failed");
@@ -54,7 +54,7 @@ test("template storage saves authenticated ciphertext and rejects tampering", as
 test("full template replacement validates, persists and preserves concurrent writes", async () => {
   const listRequest = { src: "CONTENT", dst: "BACKGROUND", method: "GET", path: "/template/list", data: {} };
   const contentSender = { id: "extension-id", tab: { id: 1 }, url: "https://mail.google.com/mail/u/0/" };
-  assert.equal((await router(listRequest, contentSender)).statusCode, 200);
+  assert.equal((await router(listRequest, contentSender)).statusCode, 401);
   assert.equal(await router({ ...listRequest, src: "PAGE" }, contentSender), undefined);
   assert.equal(await router(listRequest, { ...contentSender, url: "https://evil.example/" }), undefined);
   assert.equal(await router(listRequest, { ...contentSender, id: "another-extension" }), undefined);
@@ -81,9 +81,11 @@ test("full template replacement validates, persists and preserves concurrent wri
   assert.deepEqual((await repository.readAll())[0], first);
   assert.equal((await replace(template(999))).statusCode, 404);
   assert.equal(await replace(first, "CONTENT"), undefined);
-  assert.equal(await router({ src: "PAGE", dst: "BACKGROUND", method: "PATCH", path: "/template/update", data: first }), undefined);
-  await Promise.all([replace(template(1)), replace(template(2))]);
-  assert.deepEqual((await repository.readAll()).slice(0, 2), [template(1), template(2)]);
+  assert.equal(await router({ src: "PAGE", dst: "BACKGROUND", method: "PATCH", path: "/template/update", data: first }, sender), undefined);
+  const concurrentEdits = [template(1), template(2, { title: "두 번째 수정" })];
+  const concurrentResponses = await Promise.all(concurrentEdits.map((edit) => replace(edit)));
+  assert.deepEqual(concurrentResponses.map((result) => result.statusCode), [200, 200]);
+  assert.deepEqual((await repository.readAll()).slice(0, 2), concurrentEdits);
   const duplicate = await Promise.all([
     replace(template(1, { shortcut: "/same" })),
     replace(template(2, { shortcut: "/same" })),
@@ -95,8 +97,12 @@ test("full template replacement validates, persists and preserves concurrent wri
   variableCopy[0].variables.push("변경");
   assert.deepEqual((await repository.readAll())[0].variables, ["고객명", "금액"]);
   failWrite = true;
-  assert.equal((await replace(first)).statusCode, 500);
-  failWrite = false;
+  try {
+    assert.equal((await replace(first)).statusCode, 500);
+    assert.deepEqual((await repository.readAll())[0], withVariables);
+  } finally {
+    failWrite = false;
+  }
   assert.equal((await replace(first)).statusCode, 200);
   assert.deepEqual((await repository.readAll())[0], first);
 });

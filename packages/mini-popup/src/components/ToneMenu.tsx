@@ -38,7 +38,7 @@ export function ToneMenu({ connectKeyboard, enabled, options, active, busy, onCh
               disabled={busy}
               onFocus={() => keyboard.onFocus(index)}
               onBlur={keyboard.onBlur}
-              onPointerMove={() => onActiveChange(index)}
+              onPointerMove={(event) => keyboard.onPointerMove(index, event.currentTarget)}
               onClick={() => onChoose(option)}>
               {option.title}
             </button>

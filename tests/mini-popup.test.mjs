@@ -119,12 +119,12 @@ test("React popup preserves selection, variables, IME, cancellation and stale-re
   t.after(async () => { await act(async () => { stop(); }); dom.window.close(); });
   const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
   const key = (target, value, extra = {}) => target.dispatchEvent(new window.KeyboardEvent("keydown", { key: value, bubbles: true, composed: true, cancelable: true, ...extra }));
-  async function open(trigger = "\\") {
+  async function open(trigger = "\\", caretOffset = trigger.length) {
     await act(async () => {
       editor.focus();
       editor.textContent = trigger;
       const range = document.createRange();
-      range.setStart(editor.firstChild, trigger.length);
+      range.setStart(editor.firstChild, caretOffset);
       range.collapse(true);
       window.getSelection().removeAllRanges();
       window.getSelection().addRange(range);
@@ -162,6 +162,24 @@ test("React popup preserves selection, variables, IME, cancellation and stale-re
   assert.equal(host.querySelectorAll('[role="option"]').length, 1);
   assert.equal(host.querySelector('[role="option"] .template-command').textContent, "\\견적");
   assert.equal(host.querySelector('[role="option"]').getAttribute("aria-label"), "\\견적 견적 안내");
+  const attachedSearchPrefix = "dskjcnj\\ncjkc\\dkjndjknc\\";
+  for (const query of ["견", "견적"]) {
+    await open(attachedSearchPrefix + query);
+    assert.equal(host.querySelectorAll('[role="option"]').length, 1);
+    assert.equal(host.querySelector('[role="option"] .template-command').textContent, "\\견적");
+  }
+  const middleTrigger = "작성한 본문\\";
+  const afterCaret = "뒤에 이어지는 본문";
+  await open(middleTrigger + afterCaret, middleTrigger.length);
+  assert.equal(panel()?.dataset.open, "true");
+  assert.equal(host.querySelectorAll('[role="option"]').length, 2);
+  const command = middleTrigger + "견적";
+  await open(command + afterCaret, command.length);
+  assert.deepEqual(
+    [...host.querySelectorAll('[role="option"] .template-command')].map((option) => option.textContent),
+    ["\\견적"],
+  );
+  assert.equal(editor.textContent, command + afterCaret);
   await open("\\1");
   assert.equal(host.querySelectorAll('[role="option"]').length, 1);
   assert.match(host.querySelector('[role="option"]').textContent, /일반 본문/);
@@ -216,6 +234,7 @@ test("React popup preserves selection, variables, IME, cancellation and stale-re
   assert.equal(host.querySelectorAll('[role="option"]')[1].getAttribute("aria-selected"), "true");
   await act(async () => { host.querySelector('[role="option"]').dispatchEvent(new window.Event("pointermove", { bubbles: true })); });
   assert.equal(host.querySelector('[role="option"]').getAttribute("aria-selected"), "true");
+  assert.equal(document.activeElement, editor, "Pointer navigation preserves focus in the mail editor");
   await act(async () => { key(editor, "Enter"); });
   assert.equal(inserted.at(-1), "일반 본문");
 
@@ -228,6 +247,12 @@ test("React popup preserves selection, variables, IME, cancellation and stale-re
   assert.ok(document.activeElement === host.querySelector('[role="option"]'), "ArrowDown wraps to the first option");
   await act(async () => { key(document.activeElement, "ArrowUp"); });
   assert.ok(document.activeElement === host.querySelectorAll('[role="option"]')[1], "ArrowUp wraps to the last option");
+  const firstOption = host.querySelector('[role="option"]');
+  await act(async () => firstOption.dispatchEvent(new window.Event("pointermove", { bubbles: true })));
+  assert.equal(document.activeElement, firstOption);
+  assert.deepEqual([...host.querySelectorAll('[aria-selected="true"]')], [firstOption]);
+  await act(async () => { key(document.activeElement, "ArrowDown"); });
+  assert.equal(document.activeElement, host.querySelectorAll('[role="option"]')[1]);
   await act(async () => {
     const option = host.querySelectorAll('[role="option"]')[1];
     option.focus();
@@ -678,11 +703,14 @@ test("React popup preserves selection, variables, IME, cancellation and stale-re
   await act(async () => host.querySelector('[role="option"]').click());
   assert.match(host.querySelector('[role="status"]').textContent, /톤 교정 실패/);
   failTone = false;
-  await act(async () => host.querySelectorAll('[role="option"]')[5].dispatchEvent(new window.Event("pointermove", { bubbles: true })));
+  const casualTone = host.querySelectorAll('[role="option"]')[5];
+  await act(async () => casualTone.dispatchEvent(new window.Event("pointermove", { bubbles: true })));
+  assert.equal(document.activeElement, casualTone);
+  assert.deepEqual([...host.querySelectorAll('[aria-selected="true"]')], [casualTone]);
   await act(async () => { key(document.activeElement, "Enter"); });
   assert.equal(inserted.at(-1), "(톤교정)작성한 본문");
   assert.equal(panel()?.dataset.open, "false");
-  assert.deepEqual(toneRequests, ["상사/외부용", "상사/외부용"]);
+  assert.deepEqual(toneRequests, ["상사/외부용", "편한 반말"]);
 
   await openTone("작성한 본문₩톤교정");
   holdTone = true;
@@ -736,8 +764,8 @@ test("React popup preserves selection, variables, IME, cancellation and stale-re
   }
   await openTone();
   await editCommand("작성한 본문\\톤ㅇ");
-  assert.equal(panel()?.dataset.open, "false", "Editing the command closes the tone submenu");
-  assert.equal(panel()?.dataset.open, "false");
+  assert.equal(host.querySelector(".tone-menu"), null, "Editing the command closes the tone submenu");
+  assert.equal(host.querySelectorAll('[role="option"]').length, 0, "The edited command shows an empty template search");
 
   failLoad = true;
   await open();

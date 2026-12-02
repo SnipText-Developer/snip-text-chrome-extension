@@ -29,9 +29,9 @@ export function findEditorAnchor(selector: string, isComposing: boolean, doc: Do
   if (!suffix) return null;
   const startsAfterWhitespace = suffix.index === 0 || /\s/.test(text[suffix.index - 1]);
   const query = suffix[1].normalize("NFC");
-  const trailingBackslash = text.endsWith("\\") && text.length === editor.textContent?.length;
+  const isBackslashCommand = text[suffix.index] === "\\";
   const isToneCommand = query !== "" && "톤교정".startsWith(query);
-  if (!startsAfterWhitespace && !trailingBackslash && !isToneCommand) return null;
+  if (!startsAfterWhitespace && !isBackslashCommand && !isToneCommand) return null;
 
   // Map the text offset back to the original DOM, including nested formatting.
   let remaining = suffix.index;
