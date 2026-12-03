@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { mockSessionStorage } from "./mock-session-storage.mjs";
 import { moduleUrl } from "./module-url.mjs";
 
-const { apiConfig } = await import(moduleUrl("../src/config/api.ts"));
-apiConfig.templatesUrl = "";
+const { service: authService } = await import(moduleUrl("../src/background/auth/service.ts"));
 
 const { getContentVendor } = await import(moduleUrl("../src/background/common/message-sender.ts"));
 const { router: templateRouter } = await import(moduleUrl("../src/background/template/router.ts"));
@@ -11,11 +11,20 @@ const { vendors } = await import(moduleUrl("../src/config/vendors.ts"));
 
 function mockChrome(t) {
   const previous = globalThis.chrome;
+  const previousKey = globalThis.__STORAGE_ENCRYPTION_KEY_HEX__;
+  globalThis.__STORAGE_ENCRYPTION_KEY_HEX__ = "11".repeat(32);
   globalThis.chrome = {
-    runtime: { id: "extension", getURL: (path) => "chrome-extension://extension/" + path },
-    storage: { local: { get: async () => ({}) } },
+    runtime: { id: "extension", getURL: (path) => "chrome-extension://extension/" + path, sendMessage: async () => {} },
+    storage: { session: mockSessionStorage(), local: { get: async () => ({}) } },
   };
-  t.after(() => { globalThis.chrome = previous; });
+  t.after(async () => {
+    try {
+      await authService.deleteAll();
+    } finally {
+      globalThis.chrome = previous;
+      globalThis.__STORAGE_ENCRYPTION_KEY_HEX__ = previousKey;
+    }
+  });
 }
 
 const request = { src: "CONTENT", dst: "BACKGROUND", method: "GET", path: "/template/list", data: {} };
@@ -24,6 +33,8 @@ for (const vendor of vendors) {
   test(vendor.id + ": HTTPS 메일과 검증된 blank 하위 프레임만 허용", async (t) => {
     mockChrome(t);
     const base = { id: "extension", tab: { id: 3 }, origin: `https://${vendor.hostname}` };
+    assert.equal((await templateRouter(request, { ...base, url: base.origin + "/" })).statusCode, 401);
+    await authService.update({ vendor: vendor.id, token: "test-access-token" });
     for (const frameId of [0, 7, undefined]) {
       const sender = { ...base, frameId, url: `https://${vendor.hostname}/` };
       assert.equal(getContentVendor(sender), vendor.id);

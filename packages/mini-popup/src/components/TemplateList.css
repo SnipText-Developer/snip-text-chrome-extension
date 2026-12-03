@@ -20,9 +20,7 @@
   background: #fff;
 }
 
-#snip-text-mini-popup .list button[aria-selected="true"],
-#snip-text-mini-popup .list button[role="option"]:hover,
-#snip-text-mini-popup .list button[role="option"]:focus-visible {
+#snip-text-mini-popup .list button[aria-selected="true"] {
   background: #deedfc;
 }
 

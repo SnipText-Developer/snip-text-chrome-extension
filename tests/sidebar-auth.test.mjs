@@ -7,7 +7,7 @@ import { moduleUrl } from "./module-url.mjs";
 
 const { default: App } = await import(moduleUrl("../packages/sidebar/src/App.tsx"));
 
-test("the sidebar refreshes templates upon login and supports logout and guest templates", async (t) => {
+test("the sidebar refreshes templates upon login and returns to the login screen on logout", async (t) => {
   const dom = new JSDOM('<div id="root"></div>', { pretendToBeVisual: true });
   globalThis.window = dom.window;
   globalThis.document = dom.window.document;
@@ -15,6 +15,7 @@ test("the sidebar refreshes templates upon login and supports logout and guest t
 
   let checks = 0;
   let refreshes = 0;
+  let templateLists = 0;
   let authenticated = false;
   let resolveRecheck;
   let loggedOut = false;
@@ -26,6 +27,7 @@ test("the sidebar refreshes templates upon login and supports logout and guest t
       onMessage: event,
       async sendMessage(request) {
         if (request.path === "/template/list") {
+          templateLists++;
           return { statusCode: 200, data: { templates } };
         }
         if (request.path === "/template/refresh") {
@@ -63,6 +65,7 @@ test("the sidebar refreshes templates upon login and supports logout and guest t
   assert.ok(document.querySelector(".login-page"));
   assert.equal(checks, 2);
   assert.equal(refreshes, 0);
+  assert.equal(templateLists, 0);
 
   authenticated = true;
   await act(async () => resolveRecheck({ statusCode: 200, data: { authenticated: true } }));
@@ -81,11 +84,14 @@ test("the sidebar refreshes templates upon login and supports logout and guest t
   assert.equal(document.querySelector(".profile-menu-panel a")?.target, "_blank");
   await act(async () => document.querySelector(".profile-menu-panel button").click());
   assert.equal(loggedOut, true);
+  const loginLink = document.querySelector(".login-page a");
+  assert.equal(loginLink?.href, "https://sniptext.kr/login");
+  assert.equal(loginLink?.target, "_blank");
+  assert.equal(document.querySelector(".templates"), null);
+  assert.equal(document.querySelector('[aria-label="프로필 메뉴"]'), null);
+  const listsAfterLogout = templateLists;
+  await act(async () => window.dispatchEvent(new window.Event("focus")));
   assert.ok(document.querySelector(".login-page"));
-
-  await act(async () => document.querySelector(".login-continue").click());
-  await act(async () => document.querySelector('[aria-label="프로필 메뉴"]').click());
-  assert.ok(document.querySelector(".profile-menu-panel a"));
-  assert.equal(document.querySelector(".profile-menu-panel button"), null);
+  assert.equal(templateLists, listsAfterLogout);
   assert.equal(refreshes, 1);
 });

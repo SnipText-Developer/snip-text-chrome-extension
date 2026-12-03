@@ -37,6 +37,14 @@ export function useListKeyboard(
     onBlur() {
       focused.current = undefined;
     },
+    onPointerMove(index: number, option: HTMLButtonElement) {
+      if (handlers.busy || index === handlers.active) return;
+      if (focused.current !== undefined) {
+        option.focus({ preventScroll: true });
+      } else {
+        handlers.onActiveChange(index);
+      }
+    },
   };
 }
 

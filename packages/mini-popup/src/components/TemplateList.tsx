@@ -51,9 +51,7 @@ export function TemplateList({
               title={template.content}
               onFocus={() => keyboard.onFocus(index)}
               onBlur={keyboard.onBlur}
-              onPointerMove={() => {
-                if (active !== index) onActiveChange(index);
-              }}
+              onPointerMove={(event) => keyboard.onPointerMove(index, event.currentTarget)}
               onClick={() => onChoose(template)}>
               <span className="template-command">{formatShortcut(template.shortcut)}</span>
               <span className="template-text">
