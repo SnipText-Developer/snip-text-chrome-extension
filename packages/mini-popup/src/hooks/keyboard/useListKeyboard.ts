@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { ConnectPopupKeyboard, KeyboardInput } from "../popup/usePopupEventIsolation";
 import { useAutoFocusTarget } from "./useAutoFocusTarget";
 import { usePopupKeyboard } from "./usePopupKeyboard";
@@ -26,6 +26,10 @@ export function useListKeyboard(
   const root = usePopupKeyboard<HTMLDivElement>(connectKeyboard, enabled, (input, inside) =>
     handleKey(input, inside, inside ? focused.current : undefined),
   );
+  // Arrow keys from the editor change the active option without focusing it, so keep it in view.
+  useLayoutEffect(() => {
+    (root.current?.children[handlers.active] as HTMLElement | undefined)?.scrollIntoView({ block: "nearest" });
+  }, [handlers.active]);
 
   return {
     root,
