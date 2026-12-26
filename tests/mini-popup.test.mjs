@@ -42,6 +42,8 @@ for (const path of ["../packages/mini-popup/src/utils/text.ts", "../packages/sid
 test("React popup preserves selection, variables, IME, cancellation and stale-request handling", async (t) => {
   const dom = new JSDOM('<!doctype html><html><body><div id="editor" contenteditable="true" tabindex="0"></div></body></html>', { url: "https://mail.google.com/mail/u/0/", pretendToBeVisual: true });
   const { window } = dom;
+  let scrolledIntoView;
+  window.HTMLElement.prototype.scrollIntoView = function () { scrolledIntoView = this; }; // jsdom has no layout
   for (const name of ["window", "document", "HTMLElement", "Element", "Node", "NodeFilter", "InputEvent", "AbortController"]) {
     globalThis[name] = name === "window" ? window : window[name];
   }
@@ -219,6 +221,7 @@ test("React popup preserves selection, variables, IME, cancellation and stale-re
   assert.equal(host.querySelector('[role="option"]').getAttribute("aria-selected"), "true");
   await act(async () => { key(editor, "ArrowDown"); });
   assert.equal(host.querySelectorAll('[role="option"]')[1].getAttribute("aria-selected"), "true");
+  assert.ok(scrolledIntoView === host.querySelectorAll('[role="option"]')[1], "ArrowDown from the editor scrolls the active option into view");
   await act(async () => { key(editor, "ArrowUp"); });
   assert.equal(host.querySelector('[role="option"]').getAttribute("aria-selected"), "true");
   await act(async () => { key(editor, "ArrowDown"); });

@@ -13,14 +13,14 @@ test("mini-popup keeps imperative DOM access in the entry point and designated h
       if (entry.isDirectory()) { check(path); continue; }
       if (!/\.tsx?$/.test(entry.name)) continue;
       const source = readFileSync(path, "utf8");
-      const label = relative(root, path);
+      const label = relative(root, path).replaceAll("\\", "/"); // Windows paths use backslashes
       if (label !== "index.tsx") {
         assert.doesNotMatch(source, /\b(?:document|window)\s*\./, label + ": global DOM access");
       }
       const allowedOperations = {
         "index.tsx": /\.querySelectorAll\s*\(/g,
         "hooks/editor/editor-anchor.ts": /\.(?:closest|getBoundingClientRect)\s*\(/g,
-        "hooks/keyboard/useListKeyboard.ts": /\.focus\s*\(/g,
+        "hooks/keyboard/useListKeyboard.ts": /\.(?:focus|scrollIntoView)\s*\(/g,
         "hooks/editor/useEditorAnchor.ts": /\.(?:closest|focus)\s*\(/g,
         "hooks/editor/useEditorEvents.ts": /\.addEventListener\s*\(/g,
         "hooks/popup/usePopupPosition.ts": /\.(?:addEventListener|removeEventListener)\s*\(/g,
