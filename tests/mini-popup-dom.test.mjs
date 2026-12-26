@@ -13,7 +13,7 @@ test("mini-popup keeps imperative DOM access in the entry point and designated h
       if (entry.isDirectory()) { check(path); continue; }
       if (!/\.tsx?$/.test(entry.name)) continue;
       const source = readFileSync(path, "utf8");
-      const label = relative(root, path);
+      const label = relative(root, path).replaceAll("\\", "/"); // Windows paths use backslashes
       if (label !== "index.tsx") {
         assert.doesNotMatch(source, /\b(?:document|window)\s*\./, label + ": global DOM access");
       }
